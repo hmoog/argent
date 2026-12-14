@@ -778,6 +778,19 @@ impl<'artifact> TxBuilder<'artifact> {
         Ok(())
     }
 
+    /// Materialize the unsigned transaction `build` would hand to callbacks for `context`.
+    ///
+    /// Input sigscripts are empty, compute budgets are zero, and no callback
+    /// runs. The result carries the spent UTXO entries, so a signer outside
+    /// the build can compute its signature hash first and return the finished
+    /// signature from its callback in a later `build`.
+    pub fn build_unsigned(&self, context: &TxContext<'_>) -> BuilderResult<MutableTransaction<Transaction>> {
+        let context = self.bind_context(context)?;
+        let unsigned = self.unsigned_transaction(&context)?;
+        self.validate_leader_actor_input_counts(&context)?;
+        Ok(unsigned)
+    }
+
     /// Build, validate, and finalize the transaction described by `context`.
     ///
     /// Artifact-local routes and concrete observed actors supply all
@@ -1803,5 +1816,37 @@ mod tests {
             BuilderError::InputSigScriptCallback { input_index: 0, source }
                 if source.to_string() == "script signer unavailable"
         ));
+    }
+
+    #[test]
+    fn build_unsigned_matches_the_transaction_callbacks_receive() {
+        let artifact = artifact("primary", "Counter", "bump");
+        let builder = TxBuilder::new(&artifact).expect("artifact builds");
+        let covenant_id = Hash::from_bytes([0x79; 32]);
+        let counter_utxo =
+            builder.covenant_utxo("Counter", state(2), 1_000, 0, false, Some(covenant_id)).expect("counter UTXO builds");
+        let ordinary_utxo = UtxoEntry::new(100, ScriptPublicKey::default(), 0, false, None);
+        let seen = std::cell::RefCell::new(None);
+        let context = TxContext::new()
+            .actor_input(
+                "Counter",
+                state(2),
+                EntryCall::new("bump").try_args_with(|unsigned, _| {
+                    *seen.borrow_mut() = Some((unsigned.tx.clone(), unsigned.entries.clone()));
+                    Err::<Vec<ArgValue>, _>(std::io::Error::other("stop after the callback"))
+                }),
+                outpoint(1),
+                counter_utxo,
+                0,
+            )
+            .input(outpoint(2), ordinary_utxo, Vec::new(), 0)
+            .actor_output("Counter", state(3), CovenantBinding::new(0, covenant_id), 1_000)
+            .lock_time(7);
+
+        let unsigned = builder.build_unsigned(&context).expect("context materializes");
+        assert!(seen.borrow().is_none(), "build_unsigned runs no callback");
+
+        builder.build(&context).expect_err("the argument callback stops the build");
+        assert_eq!(seen.borrow().as_ref(), Some(&(unsigned.tx, unsigned.entries)));
     }
 }

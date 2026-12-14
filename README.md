@@ -284,6 +284,11 @@ let tx = builder.build(&context)?;
 Each input declares its sequence. Lock time, lane and gas, and payload can be
 set fluently on `TxContext`; their defaults produce a native transaction.
 
+Callbacks such as `EntryCall::try_args_with` receive the unsigned transaction
+and their input index, so a signature can be made while the transaction is
+built. To sign elsewhere first, `build_unsigned` returns the same unsigned
+transaction with its spent UTXO entries and runs no callback.
+
 Use `unbound_actor_input` to call an entry on an actor funded by an ordinary
 P2SH payment. The spent UTXO must have no covenant ID. The builder still fills
 the entry's hidden witnesses and runs its script. Use `unbound_actor_output`
