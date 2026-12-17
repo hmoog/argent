@@ -37,8 +37,10 @@ practical.
 
 > The project is still under active development and is not yet release-ready.
 [Silverscript v1.0.3](https://crates.io/crates/silverscript-lang/1.0.3)
-is released for production use, and Argent is pinned to that release. Advanced
-users who can review the generated `.sil` contracts thus have a viable path to
+is released for production use. Argent pins a revision of it with the
+post-quantum opcodes `OpSigHash`, `OpSphincs` and `OpWotsC` as builtins, which
+no Kaspa release holds. Advanced
+users who can review the generated `.sil` contracts have a viable path to
 careful early production use. This requires understanding Argent's route
 semantics and compiler model well enough to verify that the generated contracts
 match the intended application. Argent itself will still need further audit and

@@ -414,7 +414,9 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
         }
         match name {
             "blake2b" | "blake2bWithKey" | "blake3" | "blake3WithKey" | "sha256" | "OpSha256" | "templateHash" | "digest"
-            | "OpInputCovenantId" | "OpOutputCovenantId" | "OpOutpointTxId" => Some(Self::builtin_bytes(ArrayDim::Fixed(32))),
+            | "OpInputCovenantId" | "OpOutputCovenantId" | "OpOutpointTxId" | "OpSigHash" => {
+                Some(Self::builtin_bytes(ArrayDim::Fixed(32)))
+            }
             "OpTxInputSpkSubstr"
             | "OpTxOutputSpkSubstr"
             | "OpTxPayloadSubstr"
@@ -437,7 +439,9 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
             | "OpTxInputSpkLen"
             | "OpTxOutputSpkLen"
             | "OpTxPayloadLen" => Some(Self::builtin("int")),
-            "checkSig" | "checkDataSig" | "checkMultiSig" | "co_spent" | "OpTxInputIsCoinbase" => Some(Self::builtin("bool")),
+            "checkSig" | "checkDataSig" | "checkMultiSig" | "co_spent" | "OpTxInputIsCoinbase" | "OpSphincs" | "OpWotsC" => {
+                Some(Self::builtin("bool"))
+            }
             _ => None,
         }
     }

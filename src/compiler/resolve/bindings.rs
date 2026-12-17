@@ -200,6 +200,9 @@ impl DeclarationBinder<'_, '_> {
                 | "OpNum2Bin"
                 | "OpBin2Num"
                 | "OpChainblockSeqCommit"
+                | "OpSigHash"
+                | "OpSphincs"
+                | "OpWotsC"
         ) || name.starts_with("__as_cast_")
             || (name.contains('[')
                 && sil::parse_type_ref(name)

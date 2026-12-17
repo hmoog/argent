@@ -29,7 +29,9 @@ use kaspa_consensus_core::{
     },
 };
 use kaspa_txscript::{
-    opcodes::codes::OpTrue, parse_script, pay_to_script_hash_signature_script_with_flags, script_builder::ScriptBuilder,
+    opcodes::codes::{OpSigHash, OpSphincs, OpTrue, OpWotsC},
+    parse_script, pay_to_script_hash_signature_script_with_flags,
+    script_builder::ScriptBuilder,
 };
 use secp256k1::{Keypair, Secp256k1, SecretKey};
 use silverscript_lang::ast::parse_contract_ast;
@@ -368,6 +370,91 @@ fn context_executes_dynamic_byte_array_sigscript_arguments_at_varying_lengths() 
 
         builder.build(&context).unwrap_or_else(|err| panic!("dynamic byte[] argument of length {size} failed: {err}"));
     }
+}
+
+#[test]
+fn context_executes_post_quantum_opcode_builtins() {
+    let artifact = inline_artifact(
+        "context-post-quantum-opcodes",
+        r#"
+            state ProbeState {
+                byte[32] key;
+                int runs;
+            }
+
+            actor Probe owns ProbeState {
+                entry run(byte[32] signing_hash, byte[1728] signature, byte[32] msg_hash) emits next: Probe {
+                    unrestricted(next.value);
+                    require(OpSigHash(1) == signing_hash);
+                    require(OpWotsC(signature, msg_hash, key));
+
+                    ProbeState next_state = {
+                        key: key,
+                        runs: runs + 1,
+                    };
+
+                    become next <- Probe(next_state);
+                }
+
+                entry run_sphincs(byte[] signature, byte[] public_key) emits next: Probe {
+                    unrestricted(next.value);
+                    require(OpSphincs(signature, OpSigHash(1), public_key, 2));
+
+                    ProbeState next_state = {
+                        key: key,
+                        runs: runs + 1,
+                    };
+
+                    become next <- Probe(next_state);
+                }
+            }
+
+            app ProbeApp {
+                actor Probe;
+            }
+            "#,
+    );
+    let builder = TxBuilder::new(&artifact).expect("builder accepts artifact");
+    // Rusty Kaspa's test vector of `OpWotsC`: a signature of the message hash 0x20..0x3f.
+    let key = decode_hex("483f556a4437a2e787aa176adfe9d60042261dbb1905e5d5000fac39a11a0d0c").expect("public key decodes");
+    let signature = decode_hex(&include_str!("tests/wots-c-signature.hex").lines().collect::<String>()).expect("signature decodes");
+    let msg_hash: Vec<u8> = (0x20..0x40).collect();
+    let initial = state! { key: key.clone(), runs: 0 };
+    let next = state! { key: key, runs: 1 };
+    let covenant_id = Hash::from_bytes([0x48; 32]);
+    let outpoint = TransactionOutpoint { transaction_id: TransactionId::from_bytes([0x49; 32]), index: 0 };
+    let utxo = builder.covenant_utxo("Probe", initial.clone(), 1_000, 0, false, Some(covenant_id)).expect("probe UTXO builds");
+    let build = |flip: u8| {
+        let context = TxContext::new()
+            .actor_input(
+                "Probe",
+                initial.clone(),
+                EntryCall::new("run").args_with(|tx, input_idx| {
+                    let reused_values = SigHashReusedValuesUnsync::new();
+                    let mut signing_hash =
+                        calc_schnorr_signature_hash(&tx.as_verifiable(), input_idx, SIG_HASH_ALL, &reused_values).as_bytes().to_vec();
+                    signing_hash[0] ^= flip;
+                    args![signing_hash, signature.clone(), msg_hash.clone()]
+                }),
+                outpoint,
+                utxo.clone(),
+                0,
+            )
+            .actor_output("Probe", next.clone(), CovenantBinding::new(0, covenant_id), 1_000);
+        builder.build(&context)
+    };
+
+    let transaction = build(0).expect("the post-quantum opcodes execute in the VM");
+    let redeem_script = p2sh_redeem_script(&transaction.inputs[0].signature_script);
+    let opcodes = parse_script::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(&redeem_script)
+        .map(|opcode| opcode.expect("redeem script parses").value())
+        .collect::<Vec<_>>();
+    for opcode in [OpSigHash, OpSphincs, OpWotsC] {
+        assert!(opcodes.contains(&opcode), "redeem script omits opcode {opcode:#04x}");
+    }
+
+    let err = build(1).expect_err("another signing hash must fail contract execution");
+    assert!(matches!(err, BuilderError::InputScript { input_index: 0, .. }), "unexpected error: {err}");
 }
 
 #[test]

@@ -200,6 +200,17 @@ const BUILTINS = Object.freeze([
     signature: 'OpChainblockSeqCommit(blockHash)',
     params: ['blockHash'],
   },
+  { name: 'OpSigHash', signature: 'OpSigHash(hashType)', params: ['hashType'] },
+  {
+    name: 'OpSphincs',
+    signature: 'OpSphincs(signature, msgHash, publicKey, parameterSet)',
+    params: ['signature', 'msgHash', 'publicKey', 'parameterSet'],
+  },
+  {
+    name: 'OpWotsC',
+    signature: 'OpWotsC(signature, msgHash, publicKey)',
+    params: ['signature', 'msgHash', 'publicKey'],
+  },
 ]);
 
 function isIdentStart(char) {
